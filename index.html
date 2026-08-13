@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>mail — a quieter inbox</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='%238ab4ff'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --canvas: #08080c;
+    --ink: #ffffff;
+    --soft: rgba(255, 255, 255, 0.72);
+    --muted: rgba(255, 255, 255, 0.35);
+    --ghost-idle: rgba(255, 255, 255, 0.12);
+    --ghost-hover: rgba(255, 255, 255, 0.40);
+    --row-hover: rgba(255, 255, 255, 0.06);
+    --accent: #8ab4ff;
+    --font: 'Space Grotesk', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    background: var(--canvas);
+    background-image: radial-gradient(1200px 800px at 70% -10%, rgba(138, 180, 255, 0.05), transparent 60%);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 17px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection { background: var(--accent); color: #000; }
+
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  input, textarea { font: inherit; color: var(--ink); background: none; border: none; outline: none; }
+
+  /* ---------- layout ---------- */
+
+  #app { position: relative; height: 100dvh; }
+
+  .view { position: absolute; inset: 0; display: none; }
+  .view.active { display: block; }
+
+  /* corner controls */
+  .corner { position: absolute; z-index: 10; display: flex; align-items: center; gap: 14px; }
+  .corner.tl { top: 28px; left: 32px; }
+  .corner.tr { top: 28px; right: 32px; }
+  .corner.bl { bottom: 30px; left: 32px; }
+  .corner.br { bottom: 30px; right: 32px; }
+
+  /* ---------- typography ---------- */
+
+  .hero {
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    background: linear-gradient(180deg, #fff 15%, rgba(255, 255, 255, 0.3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .ctx {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* ---------- sign in ---------- */
+
+  .auth-wrap {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 26px;
+  }
+  .auth-title { font-size: clamp(64px, 12vw, 140px); }
+  .auth-tag { letter-spacing: 0.34em; }
+  #google-signin {
+    margin-top: 14px;
+    padding: 16px 44px;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-radius: 999px;
+  }
+
+  /* ---------- controls ---------- */
+
+  .ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-radius: 999px;
+    background: var(--ghost-idle);
+    color: var(--ink);
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    transition: background 0.15s ease;
+    white-space: nowrap;
+  }
+  .topbar {
+    position: absolute;
+    top: 28px;
+    left: 0;
+    right: 0;
+    padding: 0 20px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+  }
+
+  .bottombar {
+    position: absolute;
+    bottom: 28px;
+    left: 0;
+    right: 0;
+    padding: 0 20px;
+    z-index: 10;
+    display: flex;
+  }
+
+  .fade-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 140px;
+    background: linear-gradient(to bottom, var(--canvas) 75px, transparent 140px);
+    z-index: 9;
+    pointer-events: none;
+  }
+
+  .fade-bot {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 140px;
+    background: linear-gradient(to top, var(--canvas) 75px, transparent 140px);
+    z-index: 9;
+    pointer-events: none;
+  }
+  .ghost:hover { background: var(--ghost-hover); }
+
+  #search {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: var(--ghost-idle);
+    font-size: clamp(18px, 3.2vw, 32px);
+    line-height: 1.1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    text-align: center;
+    caret-color: var(--accent);
+    transition: background 0.15s ease;
+  }
+  #search:hover, #search:focus { background: var(--ghost-hover); }
+  #search::placeholder { color: var(--muted); }
+
+  #compose-btn {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 16px;
+    font-size: clamp(18px, 3.2vw, 32px);
+    line-height: 1.1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    justify-content: center;
+    background: var(--ghost-idle);
+  }
+  #compose-btn:hover { background: var(--ghost-hover); }
+
+  #view-compose .topbar .ghost,
+  #view-compose .bottombar .ghost,
+  #view-detail .topbar .ghost,
+  #view-detail .bottombar .ghost {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 16px;
+    font-size: clamp(18px, 3.2vw, 32px);
+    line-height: 1.1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    justify-content: center;
+    background: var(--ghost-idle);
+  }
+  #view-compose .topbar .ghost:hover,
+  #view-compose .bottombar .ghost:hover,
+  #view-detail .topbar .ghost:hover,
+  #view-detail .bottombar .ghost:hover { background: var(--ghost-hover); }
+
+  /* ---------- nav ---------- */
+
+  nav { display: flex; gap: 8px; width: 100%; }
+
+  .nav-item {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: var(--ghost-idle);
+    font-size: clamp(18px, 3.2vw, 32px);
+    line-height: 1.1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .nav-item:hover { color: var(--ink); background: var(--ghost-hover); }
+  .nav-item.active { color: var(--ink); }
+  .nav-item .count { margin-left: 2px; color: var(--accent); font-size: 0.5em; letter-spacing: 0; }
+
+  /* ---------- list ---------- */
+
+  .list { height: 100%; overflow-y: auto; padding: 140px 24px 140px; }
+
+  .row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 16px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .row:hover { background: var(--row-hover); }
+  .row.read { opacity: 0.4; }
+  .row.read:hover { opacity: 0.8; }
+
+  .row .dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .row .sender {
+    flex: none;
+    width: 210px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 500;
+    color: var(--soft);
+  }
+  .row.unread .sender { color: var(--ink); font-weight: 700; }
+  .row .mid { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .row .subject { font-weight: 500; }
+  .row.unread .subject { font-weight: 700; }
+  .row .preview { color: var(--muted); }
+  .row .time { flex: none; font-size: 13px; color: var(--muted); }
+
+  .empty { padding: 40px 10px; color: var(--muted); font-size: 16px; }
+
+  /* ---------- detail ---------- */
+
+  .detail {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 140px 40px 100px;
+    overflow-y: auto;
+    height: 100%;
+  }
+
+  .detail .hero { margin-bottom: 28px; }
+
+  .detail .meta {
+    margin-bottom: 12px;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.15s ease;
+  }
+  .detail .meta:hover { opacity: 0.65; }
+  .detail .meta .name,
+  .detail .meta .email,
+  .detail .meta .time {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .detail .meta .name { color: var(--muted); }
+  .detail .meta .email { color: var(--muted); }
+  .detail .meta .time { color: var(--muted); }
+  .detail .msg { margin-bottom: 64px; }
+  .detail .msg .meta { margin-bottom: 12px; }
+
+  .detail .bodytext {
+    font-size: 18px;
+    line-height: 1.9;
+    color: var(--soft);
+    white-space: pre-wrap;
+  }
+
+  /* ---------- compose ---------- */
+
+  .compose { display: flex; flex-direction: column; }
+
+  .compose-form {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 130px 40px 110px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+  }
+
+  .field {
+    padding: 14px 2px;
+    font-size: 19px;
+    caret-color: var(--accent);
+  }
+  .field::placeholder { color: var(--muted); }
+
+  .body-field {
+    flex: 1;
+    min-height: 30vh;
+    resize: none;
+    font-size: 17px;
+    line-height: 1.7;
+    padding: 20px 2px;
+    caret-color: var(--accent);
+  }
+  .body-field::placeholder { color: var(--muted); }
+
+  /* ---------- scrollbar ---------- */
+
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.10); border-radius: 8px; border: 3px solid var(--canvas); }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------- responsive ---------- */
+
+  @media (max-width: 760px) {
+    .corner.tl { top: 20px; left: 20px; }
+    .corner.tr { top: 20px; right: 20px; }
+    .row .preview { display: none; }
+    .row .sender { width: 140px; }
+    .detail, .compose-form { padding: 120px 20px 100px; }
+    .topbar { top: 20px; padding: 0 12px; gap: 6px; }
+    #search, #compose-btn,
+    #view-compose .topbar .ghost,
+    #view-compose .bottombar .ghost,
+    #view-detail .topbar .ghost,
+    #view-detail .bottombar .ghost { padding: 4px 8px; font-size: min(24px, 5.2vw); letter-spacing: 0.12em; }
+    .bottombar { bottom: 20px; padding: 0 12px; }
+    nav { gap: 6px; }
+    .nav-item { padding: 4px 8px; font-size: min(24px, 5.2vw); line-height: 1.1; letter-spacing: 0.12em; gap: 8px; }
+    .list { padding: 130px 16px 130px; }
+    .fade-top { top: 0; height: 130px; background: linear-gradient(to bottom, var(--canvas) 54px, transparent 130px); }
+    .fade-bot { bottom: 0; height: 130px; background: linear-gradient(to top, var(--canvas) 54px, transparent 130px); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ SIGN IN VIEW ============ -->
+  <section id="view-auth" class="view active">
+    <div class="auth-wrap">
+      <h1 class="auth-title hero">mail<span style="color: var(--accent);">.</span></h1>
+      <div class="ctx auth-tag">a quieter inbox</div>
+      <button id="google-signin" class="ghost">sign in with google</button>
+    </div>
+  </section>
+
+  <!-- ============ LIST VIEW ============ -->
+  <section id="view-list" class="view">
+    <div class="topbar">
+      <input id="search" type="text" placeholder="search" autocomplete="off" spellcheck="false">
+      <button id="compose-btn" class="ghost">compose</button>
+    </div>
+    <div class="bottombar">
+      <nav>
+        <button class="nav-item" data-folder="inbox">inbox<span class="count" id="count-inbox"></span></button>
+        <button class="nav-item" data-folder="sent">sent</button>
+      </nav>
+    </div>
+    <div class="fade-top"></div>
+    <div class="fade-bot"></div>
+    <main id="list" class="list"></main>
+  </section>
+
+  <!-- ============ DETAIL VIEW ============ -->
+  <section id="view-detail" class="view">
+    <div class="topbar">
+      <button id="back" class="ghost">back</button>
+    </div>
+    <article id="detail" class="detail"></article>
+    <div class="bottombar">
+      <button id="reply-btn" class="ghost">reply</button>
+    </div>
+  </section>
+
+  <!-- ============ COMPOSE VIEW ============ -->
+  <section id="view-compose" class="view">
+    <div class="topbar">
+      <button id="cancel-compose" class="ghost">back</button>
+    </div>
+    <form id="compose-form" class="compose-form" autocomplete="off">
+      <input id="f-to" class="field" type="text" placeholder="to" spellcheck="false">
+      <input id="f-subject" class="field" type="text" placeholder="subject" spellcheck="false">
+      <textarea id="f-body" class="body-field" placeholder="message"></textarea>
+    </form>
+    <div class="bottombar">
+      <button id="send-btn" class="ghost">send</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s) { return document.querySelector(s); };
+
+  /* ---------- config ---------- */
+
+  // ⚠️ AFTER uploading this file to GitHub, you MUST put your real client ID
+  // back: click index.html in your repo → pencil (edit) → replace
+  // ##GOOGLE_OAUTH_CLIENT_ID## with your actual OAuth Client ID (the long
+  // string ending in .apps.googleusercontent.com from Google Cloud Console →
+  // Credentials) → Commit. Without it, sign-in cannot start.
+  var CLIENT_ID = '##GOOGLE_OAUTH_CLIENT_ID##';
+
+  // Must be registered in that client's "Authorized redirect URIs":
+  //   local dev    → http://localhost:3000/auth/callback   (already registered)
+  //   GitHub Pages → https://<user>.github.io/<repo>/      (add in the console)
+  var REDIRECT_URI = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? location.origin + '/auth/callback'
+    : location.origin + location.pathname;
+
+  var SCOPES = 'openid email profile https://www.googleapis.com/auth/gmail.modify';
+  var AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+  var TOKEN_URL = 'https://oauth2.googleapis.com/token';
+  var GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+
+  var TOKENS_KEY = 'mail-tokens';
+  var OAUTH_KEY = 'mail-oauth';
+
+  /* ---------- token store (localStorage — no server) ---------- */
+
+  function getTokens() {
+    try { return JSON.parse(localStorage.getItem(TOKENS_KEY)); } catch (e) { return null; }
+  }
+  function setTokens(t) { localStorage.setItem(TOKENS_KEY, JSON.stringify(t)); }
+  function clearTokens() { localStorage.removeItem(TOKENS_KEY); }
+
+  function randToken() {
+    var b = new Uint8Array(32);
+    crypto.getRandomValues(b);
+    var bin = '';
+    for (var i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  /* ---------- sign in (PKCE, all in the browser) ---------- */
+
+  function startSignIn() {
+    var state = randToken();
+    var verifier = randToken();
+    sessionStorage.setItem(OAUTH_KEY, JSON.stringify({ state: state, verifier: verifier }));
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      var bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      var challenge = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      var q = new URLSearchParams({
+        client_id: CLIENT_ID,
+        redirect_uri: REDIRECT_URI,
+        response_type: 'code',
+        scope: SCOPES,
+        state: state,
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        access_type: 'offline',
+        prompt: 'consent'
+      });
+      // Local dev: hop through the static server's /auth route — its 302 takes
+      // us to Google (the preview webview blocks direct cross-origin navigation).
+      // Production (GitHub Pages, no server): navigate straight to Google.
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        location.href = '/auth?' + q.toString();
+      } else {
+        location.href = AUTH_URL + '?' + q.toString();
+      }
+    });
+  }
+
+  async function exchangeCode(code, verifier) {
+    var body = new URLSearchParams({
+      client_id: CLIENT_ID,
+      code: code,
+      code_verifier: verifier,
+      redirect_uri: REDIRECT_URI,
+      grant_type: 'authorization_code'
+    });
+    var res = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+    var data = await res.json();
+    if (!res.ok || !data.access_token) throw new Error('token exchange failed');
+
+    var profile = { email: '', name: '', picture: '' };
+    if (data.id_token) {
+      try {
+        var payload = data.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (payload.length % 4) payload += '=';
+        var idp = JSON.parse(atob(payload));
+        profile = { email: idp.email || '', name: idp.name || idp.email || '', picture: idp.picture || '' };
+      } catch (e) {}
+    }
+    setTokens({
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || null,
+      expiry: Date.now() + (data.expires_in || 3600) * 1000,
+      profile: profile
+    });
+  }
+
+  async function refreshTokens() {
+    var t = getTokens();
+    if (!t || !t.refreshToken) throw new Error('no refresh token');
+    var body = new URLSearchParams({
+      client_id: CLIENT_ID,
+      refresh_token: t.refreshToken,
+      grant_type: 'refresh_token'
+    });
+    var res = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+    var data = await res.json();
+    if (!res.ok || !data.access_token) throw new Error('refresh failed');
+    t.accessToken = data.access_token;
+    t.expiry = Date.now() + (data.expires_in || 3600) * 1000;
+    setTokens(t);
+    return t.accessToken;
+  }
+
+  var state = { view: 'auth', folder: 'inbox', query: '', replyRootId: null, signedIn: false };
+
+  /* ---------- Gmail API (direct from the browser) ---------- */
+
+  var messages = [];
+  var inboxUnread = 0;
+
+  async function gmailJson(path, opts) {
+    opts = opts || {};
+    var t = getTokens();
+    if (!t) throw new Error('not signed in');
+    var token = t.accessToken;
+    if (!token || Date.now() > t.expiry) token = await refreshTokens();
+
+    var doFetch = function (tok) {
+      return fetch(GMAIL + path, {
+        method: opts.method || 'GET',
+        headers: Object.assign({ Authorization: 'Bearer ' + tok }, opts.json ? { 'Content-Type': 'application/json' } : {}),
+        body: opts.json ? JSON.stringify(opts.json) : undefined
+      });
+    };
+
+    var res = await doFetch(token);
+    if (res.status === 401) {
+      token = await refreshTokens();
+      res = await doFetch(token);
+    }
+    if (!res.ok) throw new Error('Gmail API ' + res.status + ': ' + (await res.text()).slice(0, 300));
+    return res.status === 204 ? null : res.json();
+  }
+
+  function header(msg, name) {
+    var list = msg && msg.payload && msg.payload.headers;
+    if (!list) return '';
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name.toLowerCase() === name.toLowerCase()) return list[i].value;
+    }
+    return '';
+  }
+
+  function b64urlBytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function decodeBody(part) {
+    if (!part) return '';
+    if (part.mimeType === 'text/plain' && part.body && part.body.data) {
+      try { return new TextDecoder('utf-8').decode(b64urlBytes(part.body.data)); } catch (e) { return ''; }
+    }
+    if (part.parts) {
+      for (var i = 0; i < part.parts.length; i++) {
+        var t = decodeBody(part.parts[i]);
+        if (t) return t;
+      }
+    }
+    return '';
+  }
+
+  function parseAddress(raw) {
+    if (!raw) return { name: '', email: '' };
+    var m = raw.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+    if (m) return { name: m[1].replace(/^"|"$/g, ''), email: m[2] };
+    var email = raw.trim();
+    return { name: email.split('@')[0], email: email };
+  }
+
+  function mapMessage(msg) {
+    var from = parseAddress(header(msg, 'From'));
+    var labels = msg.labelIds || [];
+    return {
+      id: msg.id,
+      threadId: msg.threadId || msg.id,
+      folder: labels.indexOf('SENT') !== -1 ? 'sent' : 'inbox',
+      from: from,
+      to: header(msg, 'To'),
+      subject: header(msg, 'Subject') || '(no subject)',
+      time: parseInt(msg.internalDate, 10) || Date.now(),
+      read: labels.indexOf('UNREAD') === -1,
+      body: decodeBody(msg.payload) || msg.snippet || ''
+    };
+  }
+
+  async function fetchMessages(query, maxResults) {
+    var list = await gmailJson('/messages?q=' + encodeURIComponent(query) + '&maxResults=' + maxResults);
+    var ids = ((list && list.messages) || []).map(function (m) { return m.id; });
+    var CONCURRENCY = 10;
+    var out = new Array(ids.length);
+    var next = 0;
+    async function worker() {
+      while (next < ids.length) {
+        var i = next++;
+        var full = await gmailJson('/messages/' + ids[i] + '?format=full');
+        out[i] = mapMessage(full);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, function () { return worker(); }));
+    return out;
+  }
+
+  async function fetchInbox() {
+    var inbox = await fetchMessages('in:inbox', 50);
+    var keys = {};
+    inbox.forEach(function (m) { keys[m.threadId] = true; });
+    var sent = await fetchMessages('in:sent', 50);
+    var extra = sent.filter(function (m) {
+      return keys[m.threadId] && !inbox.some(function (i) { return i.id === m.id; });
+    });
+    return inbox.concat(extra);
+  }
+
+  async function loadFolder(folder) {
+    var msgs = folder === 'sent' ? await fetchMessages('in:sent', 50) : await fetchInbox();
+    messages = msgs;
+    if (folder === 'inbox') {
+      var n = 0;
+      for (var i = 0; i < msgs.length; i++) if (!msgs[i].read) n++;
+      inboxUnread = n;
+    }
+  }
+
+  function byId(id) {
+    for (var i = 0; i < messages.length; i++) if (messages[i].id === id) return messages[i];
+    return null;
+  }
+
+  function markRead(id) {
+    gmailJson('/messages/' + id + '/modify', { method: 'POST', json: { removeLabelIds: ['UNREAD'] } }).catch(function () {});
+  }
+
+  function b64FromBytes(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64urlFromBytes(bytes) {
+    return b64FromBytes(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function buildMime(profile, msg) {
+    var CRLF = '\r\n';
+    var boundary = '----=_Part_' + randToken().slice(0, 24);
+    var headers = 'From: ' + (profile.name ? profile.name + ' <' + profile.email + '>' : profile.email) + CRLF
+      + 'To: ' + msg.to + CRLF
+      + 'Subject: ' + msg.subject + CRLF
+      + 'MIME-Version: 1.0' + CRLF
+      + 'Content-Type: multipart/alternative; boundary="' + boundary + '"' + CRLF
+      + 'Date: ' + new Date().toUTCString() + CRLF;
+    if (msg.inReplyTo) {
+      headers += 'In-Reply-To: <' + msg.inReplyTo + '>' + CRLF
+        + 'References: <' + msg.inReplyTo + '>' + CRLF;
+    }
+    headers += CRLF;
+
+    var plain = '--' + boundary + CRLF
+      + 'Content-Type: text/plain; charset="UTF-8"' + CRLF
+      + 'Content-Transfer-Encoding: base64' + CRLF + CRLF
+      + b64FromBytes(new TextEncoder().encode(msg.body || '')) + CRLF;
+    var end = '--' + boundary + '--' + CRLF;
+
+    return b64urlFromBytes(new TextEncoder().encode(headers + plain + end));
+  }
+
+  /* ---------- helpers ---------- */
+
+  function timeAgo(ts) {
+    var diff = Date.now() - ts;
+    if (diff < 60e3) return 'now';
+    if (diff < 3600e3) return Math.floor(diff / 60e3) + 'm';
+    if (diff < 86400e3) return Math.floor(diff / 3600e3) + 'h';
+    if (diff < 7 * 86400e3) return Math.floor(diff / 86400e3) + 'd';
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function visibleMessages() {
+    var q = state.query.trim().toLowerCase();
+    var groups = {};
+    for (var i = 0; i < messages.length; i++) {
+      var m = messages[i];
+      if (q) {
+        var hay = (m.from.name + ' ' + m.from.email + ' ' + m.subject + ' ' + m.body).toLowerCase();
+        if (hay.indexOf(q) === -1) continue;
+      }
+      var key = m.threadId || m.id;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(m);
+    }
+    var out = [];
+    for (var k in groups) {
+      groups[k].sort(function (a, b) { return a.time - b.time; });
+      var latest = groups[k][groups[k].length - 1];
+      out.push({ head: groups[k][0], latest: latest, time: latest.time });
+    }
+    out.sort(function (a, b) { return b.time - a.time; });
+    return out;
+  }
+
+  /* ---------- views ---------- */
+
+  function openView(v) {
+    state.view = v;
+    $('#view-auth').classList.toggle('active', v === 'auth');
+    $('#view-list').classList.toggle('active', v === 'list');
+    $('#view-detail').classList.toggle('active', v === 'detail');
+    $('#view-compose').classList.toggle('active', v === 'compose');
+  }
+
+  function renderNav() {
+    document.querySelectorAll('.nav-item').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.folder === state.folder);
+    });
+    var c = $('#count-inbox');
+    c.textContent = inboxUnread > 0 ? inboxUnread : '';
+  }
+
+  function renderList() {
+    var list = $('#list');
+    list.textContent = '';
+    var threads = visibleMessages();
+
+    if (!threads.length) {
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = state.query ? 'no results' : 'nothing here';
+      list.appendChild(e);
+      return;
+    }
+
+    threads.forEach(function (t) {
+      var m = t.head;
+      var latest = t.latest;
+      var row = document.createElement('div');
+      row.className = 'row' + (m.read ? ' read' : ' unread');
+      row.dataset.id = m.id;
+
+      if (!m.read) {
+        var dot = document.createElement('span');
+        dot.className = 'dot';
+        row.appendChild(dot);
+      }
+
+      var sender = document.createElement('span');
+      sender.className = 'sender';
+      sender.textContent = m.from.name;
+      row.appendChild(sender);
+
+      var mid = document.createElement('span');
+      mid.className = 'mid';
+      var subj = document.createElement('span');
+      subj.className = 'subject';
+      subj.textContent = m.subject || '(no subject)';
+      mid.appendChild(subj);
+      var pre = document.createElement('span');
+      pre.className = 'preview';
+      pre.textContent = '  —  ' + latest.body.replace(/\s+/g, ' ').slice(0, 90);
+      mid.appendChild(pre);
+      row.appendChild(mid);
+
+      var tEl = document.createElement('span');
+      tEl.className = 'time';
+      tEl.textContent = timeAgo(t.time);
+      row.appendChild(tEl);
+
+      row.addEventListener('click', function () { openMsg(m.id); });
+      list.appendChild(row);
+    });
+  }
+
+  function renderDetail(m) {
+    var d = $('#detail');
+    d.textContent = '';
+
+    var key = m.threadId || m.id;
+    var thread = messages
+      .filter(function (x) { return (x.threadId || x.id) === key; })
+      .sort(function (a, b) { return a.time - b.time; });
+    var root = thread[0];
+
+    var h = document.createElement('h1');
+    h.className = 'hero';
+    h.style.fontSize = 'clamp(34px, 5vw, 54px)';
+    h.textContent = root.subject || '(no subject)';
+    d.appendChild(h);
+
+    thread.forEach(function (msg) {
+      var block = document.createElement('div');
+      block.className = 'msg';
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.title = 'click: name → email → time';
+      var label = document.createElement('span');
+      meta.appendChild(label);
+      var step = 0;
+      var renderMeta = function () {
+        if (step === 1) {
+          label.className = 'email';
+          label.textContent = msg.from.email;
+        } else if (step === 2) {
+          label.className = 'time';
+          label.textContent = new Date(msg.time).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        } else {
+          label.className = 'name';
+          label.textContent = msg.from.name;
+        }
+      };
+      meta.addEventListener('click', function () {
+        step = (step + 1) % 3;
+        renderMeta();
+      });
+      renderMeta();
+      block.appendChild(meta);
+
+      var body = document.createElement('div');
+      body.className = 'bodytext';
+      body.textContent = msg.body;
+      block.appendChild(body);
+
+      d.appendChild(block);
+    });
+  }
+
+  function openMsg(id) {
+    var m = byId(id);
+    if (!m) return;
+    if (!m.read) {
+      m.read = true;
+      markRead(m.id);
+      if (inboxUnread > 0) inboxUnread--;
+    }
+    state.openId = id;
+    openView('detail');
+    renderDetail(m);
+    renderNav();
+  }
+
+  /* ---------- compose ---------- */
+
+  function openCompose(prefill) {
+    state.view = 'compose';
+    state.replyRootId = prefill && prefill.rootId ? prefill.rootId : null;
+    $('#f-to').value = prefill && prefill.to ? prefill.to : '';
+    $('#f-subject').value = prefill && prefill.subject ? prefill.subject : '';
+    $('#f-body').value = prefill && prefill.body ? prefill.body : '';
+    openView('compose');
+    var target = prefill ? $('#f-body') : $('#f-to');
+    setTimeout(function () { target.focus(); }, 30);
+  }
+
+  function replyTo(m) {
+    openCompose({
+      rootId: m.threadId || m.id,
+      to: m.from.email,
+      subject: (m.subject.indexOf('re:') === 0 ? m.subject : 're: ' + m.subject)
+    });
+  }
+
+  async function send() {
+    var to = $('#f-to').value.trim();
+    var subject = $('#f-subject').value.trim();
+    var body = $('#f-body').value;
+    if (!to) { $('#f-to').focus(); return; }
+
+    var t = getTokens();
+    if (!t || !t.profile) return;
+    var root = state.replyRootId ? byId(state.replyRootId) : null;
+    var threadId = root ? (root.threadId || root.id) : null;
+    var resource = { raw: buildMime(t.profile, { to: to, subject: subject, body: body, inReplyTo: threadId }) };
+    if (threadId) resource.threadId = threadId;
+    try {
+      await gmailJson('/messages/send', { method: 'POST', json: resource });
+    } catch (e) {
+      return;
+    }
+
+    state.replyRootId = null;
+    state.folder = 'inbox';
+    try { await loadFolder('inbox'); } catch (e) {}
+    openView('list');
+    renderNav();
+    renderList();
+  }
+
+  /* ---------- events ---------- */
+
+  $('#compose-btn').addEventListener('click', function () { openCompose(); });
+
+  document.querySelectorAll('.nav-item').forEach(function (b) {
+    b.addEventListener('click', async function () {
+      state.folder = b.dataset.folder;
+      openView('list');
+      try { await loadFolder(state.folder); } catch (e) { return; }
+      renderNav();
+      renderList();
+    });
+  });
+
+  $('#search').addEventListener('input', function () {
+    state.query = this.value;
+    if (state.view === 'list') renderList();
+  });
+
+  $('#back').addEventListener('click', function () {
+    openView('list');
+    renderNav();
+    renderList();
+  });
+
+  $('#reply-btn').addEventListener('click', function () {
+    var m = byId(state.openId);
+    if (m) replyTo(m);
+  });
+
+  $('#send-btn').addEventListener('click', send);
+
+  $('#cancel-compose').addEventListener('click', function () {
+    openView('list');
+    renderNav();
+    renderList();
+  });
+
+  $('#compose-form').addEventListener('submit', function (e) { e.preventDefault(); send(); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (state.view === 'detail') $('#back').click();
+      else if (state.view === 'compose') $('#cancel-compose').click();
+    } else if (e.key === 'c' && state.view === 'list' && !e.metaKey && !e.ctrlKey) {
+      var active = document.activeElement;
+      if (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA') openCompose();
+    }
+  });
+
+  /* ---------- boot ---------- */
+
+  $('#google-signin').addEventListener('click', startSignIn);
+
+  async function boot() {
+    localStorage.removeItem('mail-session'); // legacy key from the server-backed build
+
+    var params = new URLSearchParams(location.search);
+    var code = params.get('code');
+    var oauthState = params.get('state');
+    if (code && oauthState) {
+      var pending = null;
+      try { pending = JSON.parse(sessionStorage.getItem(OAUTH_KEY)); } catch (e) {}
+      sessionStorage.removeItem(OAUTH_KEY);
+      if (pending && pending.state === oauthState) {
+        try {
+          await exchangeCode(code, pending.verifier);
+          history.replaceState({}, '', location.pathname);
+        } catch (e) {
+          openView('auth');
+          return;
+        }
+      }
+    }
+
+    var tokens = getTokens();
+    if (!tokens || !tokens.refreshToken) { openView('auth'); return; }
+    try {
+      await loadFolder('inbox');
+      state.folder = 'inbox';
+      openView('list');
+      renderNav();
+      renderList();
+    } catch (e) {
+      openView('auth');
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
