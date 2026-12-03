@@ -19,7 +19,14 @@ survives closing the tab and coming back weeks later.
    application):
    - Add `https://<user>.github.io/<repo>/` to **Authorized redirect URIs**
    - Add `https://<user>.github.io` to **Authorized JavaScript origins**
-4. That's it. `index.html` picks the right redirect URI automatically: it uses
+4. **Put your client ID in the app.** `index.html` ships with a placeholder:
+   ```js
+   var CLIENT_ID = '##GOOGLE_OAUTH_CLIENT_ID##';
+   ```
+   Replace `##GOOGLE_OAUTH_CLIENT_ID##` with your own client ID. A browser OAuth
+   client ID is public by design — there is no client secret in this app — but
+   sign-in fails until you swap it in.
+5. That's it. `index.html` picks the right redirect URI automatically: it uses
    `location.origin + location.pathname` on any non-localhost host.
 
 ### Local development
