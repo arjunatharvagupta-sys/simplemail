@@ -23,9 +23,10 @@ survives closing the tab and coming back weeks later.
    ```js
    var CLIENT_ID = '##GOOGLE_OAUTH_CLIENT_ID##';
    ```
-   Replace `##GOOGLE_OAUTH_CLIENT_ID##` with your own client ID. A browser OAuth
-   client ID is public by design — there is no client secret in this app — but
-   sign-in fails until you swap it in.
+   Replace `##GOOGLE_OAUTH_CLIENT_ID##` with your own client ID. The same file
+   exists at `deploy/index.html` — update **both**, or whichever one you publish,
+   or that copy cannot sign in. A browser OAuth client ID is public by design
+   (there is no client secret in this app), but sign-in fails until you swap it in.
 5. That's it. `index.html` picks the right redirect URI automatically: it uses
    `location.origin + location.pathname` on any non-localhost host.
 
