@@ -25,7 +25,7 @@ survives closing the tab and coming back weeks later.
 ### Local development
 
 ```
-MAIL_PORT=3000 node server.js     # static file server, no deps
+python3 -m http.server 3000   # any static server works — no build step, no backend
 ```
 
 Open http://localhost:3000. The only console setup needed is the
@@ -72,5 +72,4 @@ and accepting the interstitial is the standard path.
 ## Files
 
 - `index.html` — the entire app (views, styles, OAuth, Gmail client)
-- `server.js` — optional local static file server (dev only)
 - `.gitignore` — keeps `config.json` / `data/` (old server-era files) out of git
